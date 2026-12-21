@@ -1,17 +1,31 @@
-# FreeShape
+# FreeShape Online
 
-**Parametric CAD that works like Onshape, but free, offline and yours.** Windows, Mac and Linux. No cloud, no
-account, no public-by-default designs.
+**This is the online version of FreeShape: the whole program running in your web browser, with nothing to
+install.** It's the same FreeShape as the desktop program — the same windows, tools and files — built from the same
+code.
+
+**▶ [Open FreeShape Online](https://freeshape.github.io/)** — Chrome, Edge or Firefox on Windows, Mac, Linux or a
+Chromebook.
+
+Want it on your computer? The desktop program, and its source, is at
+**[richiewillmott/FreeShape](https://github.com/richiewillmott/FreeShape)** —
+**[⬇ download the latest release](https://github.com/richiewillmott/FreeShape/releases/latest)** for Windows, Mac or
+Linux. It starts faster, works fully offline and has simulation.
 
 ![FreeShape demo: change a number and the part rebuilds, sketch lines that become surfaces and then a solid, a gear train that turns and explodes, stress and heat simulation, and a 2D drawing](docs/images/freeshape_demo.gif)
 
-**[⬇ Download the latest release](https://github.com/richiewillmott/FreeShape/releases/latest)** · [User guide](docs/USER_GUIDE.md) · [What's new in 3.3](docs/releases/3.3.0.md)
+## Online and desktop: the differences
 
-## Why
-
-Onshape is great to use but cloud-only. FreeCAD is free and local but hard to love. FreeShape sits in between:
-the Onshape workflow — feature list, sketcher, mates, drawings — running on your own computer, on the same
-OpenCascade kernel FreeCAD uses, so you get real B-rep solids and proper STEP files.
+- **Starting:** the first visit downloads Python, numpy and the OpenCascade geometry kernel (a few tens of MB) and reloads
+  the page once; later visits use the copies your browser kept and take about 20–30 seconds to start.
+- **Your files:** **Open** and **Save** use your computer's files, as the desktop does. Settings, recent files and
+  plugins are kept by the browser, for this site.
+- **Simulation** isn't in the online version yet (its mesher, gmsh, has no browser build); the button says so and
+  links to the download.
+- **Browsers:** Chrome, Edge or Firefox. Not Safari, and not in a private window.
+- **Install it:** in Chrome or Edge, *Install FreeShape* (in the address bar or the ⋮ menu) gives it its own window
+  and icon.
+- **Visits** are counted with [GoatCounter](https://www.goatcounter.com): no cookies and no personal data.
 
 ## What you can do
 
@@ -24,7 +38,7 @@ OpenCascade kernel FreeCAD uses, so you get real B-rep solids and proper STEP fi
 - **Drawings** — projected, section and detail views, dimensions that follow the model, parts lists and balloons;
   export **PDF** or **DXF with real AutoCAD dimensions**.
 - **Sheet metal** — flanges, hems, jogs and tabs, exact flat patterns with bend lines, and nesting for laser cutting.
-- **Simulation** — stress, deflection and safety factor under load; temperatures and a heatsink's °C/W.
+- **Simulation** — stress, deflection and safety factor; heat (in the desktop program only, see above).
 - **Configurations, derived parts and version history** — many sizes from one table, and a readable *what changed*
   between any two versions, shown in 3D.
 - **Import and export** — STEP (with colours), STL both ways (meshes come in as solids you can model on), BREP, and
@@ -40,71 +54,18 @@ OpenCascade kernel FreeCAD uses, so you get real B-rep solids and proper STEP fi
 |    **Sheet metal** | **Stress simulation** | **Heat simulation** |
 | ![A sheet metal part and its flat pattern](docs/images/sheet_metal.png) | ![Stress simulation: an aluminium bracket held by its bolt hole, 400 N on its base, coloured by von Mises stress with a safety factor of 2.1](docs/images/simulation_stress.png) | ![Heat simulation: a finned aluminium heatsink with 15 W into its pad, in still air, coloured by temperature, 3.71 °C/W](docs/images/simulation_heat.png) |
 
-## New in 3.3
+## How this repository works
 
-- **Seven more languages** — German, Spanish, French, Italian, Japanese, Russian and Simplified Chinese, from
-  View ▸ Language. Native speakers' corrections are welcome ([TRANSLATING.md](docs/TRANSLATING.md)).
-- **Sketches that follow the model** — edges brought in with Use or Intersect move with their part when it changes.
-- **Dimensions as in Onshape** — driven (reference) dimensions, angles measured in the corner you place them in,
-  and labels that move with their shapes; Ctrl+C / Ctrl+V inside a sketch.
-- **Picking and speed** — clean picks where parts touch, Select other… with a feature open, Shift+Enter to accept
-  and start another of the same feature, and fillets that remember their size.
-- **Fewer silent failures** — fillets with lost edges, shells next to rounds, drafts and mirrored parts now work or
-  say why.
-
-[Release notes](docs/releases/3.3.0.md) · [user guide](docs/USER_GUIDE.md) · full history in [CHANGES.md](CHANGES.md).
-
-## Install
-
-Grab the file for your system from the [latest release](https://github.com/richiewillmott/FreeShape/releases/latest):
-
-| | File | First run |
-|---|---|---|
-| **Windows** | `FreeShape-Setup-<version>.exe` (or the portable zip) | SmartScreen warning: **More info → Run anyway** |
-| **Mac** (Apple Silicon) | `FreeShape-<version>-mac-arm64.dmg` | Drag to Applications, then right-click → **Open** |
-| **Linux** | `FreeShape-<version>-x86_64.AppImage` | `chmod +x` it and run; or `am -i freeshape` |
-| **Debian / Ubuntu** | `freeshape_<version>_amd64.deb` | `sudo apt install ./freeshape_<version>_amd64.deb` |
-| **Flatpak** (Bazzite, Silverblue, SteamOS, Mint …) | `FreeShape-<version>-x86_64.flatpak` | `flatpak install --user FreeShape-<version>-x86_64.flatpak`, or double-click it |
-
-- The installers aren't code-signed yet, hence the warnings.
-- The Flatpak isn't on Flathub: update by installing the next release's file the same way, and remove it with
-  `flatpak uninstall io.github.richiewillmott.FreeShape`.
-- If the AppImage says FUSE is missing, run it with `--appimage-extract-and-run` or install `libfuse2`.
-- To run from source or build it yourself, see [BUILDING.md](BUILDING.md).
-
-When it starts, FreeShape asks GitHub whether there's a newer release and shows a notice if so; nothing is downloaded
-or installed, and *Help* turns it off.
-
-## Know Onshape? You already know FreeShape
-
-Right-drag rotates, middle-drag pans, the wheel zooms. Select a plane and press `Shift+S` to sketch; `L`, `R`,
-`C`, `D` draw lines, rectangles, circles and dimensions. `S` opens your tools at the mouse, `Tab` or `` ` ``
-(Select other…) picks what's behind, `P` hides the planes. `Enter` accepts a feature and `Shift+Enter` accepts it and
-starts another. Double-click any feature to edit it, and drag the rollback bar through history. Type `#name` in any
-box to use a variable.
-
-Everything else — every tool, key and option — is in the **[user guide](docs/USER_GUIDE.md)**. Option-by-option
-progress against Onshape is tracked in [FEATURE_PARITY.md](FEATURE_PARITY.md).
-
-## Honest limits
-
-FreeShape is a capable tool for hobby, prototyping and small-business work, not a drop-in Onshape replacement:
-
-- no FeatureScript (Python plugins and scripts instead), and no flexible sub-assemblies or mate limits yet;
-- simulation is one part at a time, linear static stress and steady heat — no assemblies, contact or vibration yet;
-- no real-time collaboration or cloud (on purpose);
-- faces and edges an Extrude or Revolve made are tracked by name, like Onshape's (after the sketch curve each came
-  from), and sketch regions by the curves around them, so resizing, holes, notches or a line drawn into a sketch
-  afterwards carry through. Faces other features made (fillet rounds, holes) are still re-found by geometry, so a
-  drastic change can occasionally make a feature on them need re-picking: a fillet or chamfer then keeps the edges
-  it can still find and turns orange, other features turn red, rather than using the wrong edge.
-
-The full list is in the [user guide](docs/USER_GUIDE.md#honest-limits).
+It is FreeShape's own code (`freeshape/`, as the desktop runs it) plus `web/`, which lets it run in a browser: Python
+from [Pyodide](https://pyodide.org), OpenCascade from [OCP.wasm](https://pypi.org/project/cadquery-ocp-novtk-OCP.wasm/),
+and a stand-in for Qt that draws FreeShape's windows as a web page. Every push to `main` builds it and publishes it on
+GitHub Pages (`.github/workflows/pages.yml`). How to try it on your own computer, and how it works inside:
+[web/README.md](web/README.md).
 
 ## Licence
 
 Free software under the **GNU GPL v3** — use it for anything, share it, change it; if you share a changed version,
-share its source too. See [LICENSE](LICENSE). Built on OpenCascade and Qt / PySide6
+share its source too. See [LICENSE](LICENSE). Built on OpenCascade, Pyodide and Qt / PySide6
 ([THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)).
 
 Copyright © 2026 Richard Willmott. Made with a lot of help from Claude.
