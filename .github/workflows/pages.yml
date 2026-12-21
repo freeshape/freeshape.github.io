@@ -1,0 +1,48 @@
+# Builds FreeShape in the browser (web/) and puts it on GitHub Pages at https://freeshape.github.io/
+# (a repository named <owner>.github.io is served at the root).
+#   - Every push to the main branch builds and publishes it; Actions tab → "FreeShape Web" → Run workflow: the same.
+#   - Pushes to other branches build only.
+# One-time setup: repository Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# GitHub Pages can't send the two headers the page needs; web/sw.js (the site's service worker) adds them.
+name: FreeShape Web (browser version)
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"        # the browser's Python: the build stores FreeShape's code compiled for it
+      - name: Build the web version
+        run: python web/build_web.py _site
+      - name: Package the site for GitHub Pages
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

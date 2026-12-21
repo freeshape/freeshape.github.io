@@ -1,0 +1,19 @@
+# FreeShape in the browser on Netlify: builds web/ into _site/ and serves it with the two headers the page needs
+# (its Python waits for your clicks through shared memory, which browsers only allow with them).
+[build]
+  command = "python web/build_web.py"
+  publish = "_site"
+
+[build.environment]
+  PYTHON_VERSION = "3.12"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+
+[[headers]]
+  for = "/app.zip"
+  [headers.values]
+    Cache-Control = "no-cache"

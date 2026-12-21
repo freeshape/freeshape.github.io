@@ -1,0 +1,266 @@
+/* FreeShape in a browser: how Qt's widgets look and lay out as HTML.
+   Layers keep Qt's precedence: the defaults (base) lose to the application's stylesheet (app), which loses to the
+   widgets' own stylesheets (w0 … w40, deeper widgets winning), as in Qt. Layout rules sit outside the layers. */
+@layer base, fonts, app, w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16, w17, w18, w19, w20,
+  w21, w22, w23, w24, w25, w26, w27, w28, w29, w30, w31, w32, w33, w34, w35, w36, w37, w38, w39, w40;
+
+:root {
+  --q-window: #f5f6f8; --q-text: #1f2328; --q-base: #ffffff; --q-itext: #1f2328; --q-btn: #ffffff; --q-btext: #1f2328;
+  --q-hl: #1f6fd1; --q-hltext: #ffffff; --q-mid: #d5d9de; --q-dark: #6a737d; --q-light: #ffffff; --q-tipbase: #2b2f36;
+  --q-tiptext: #ffffff; --q-place: #6a737d; --q-alt: #f5f6f8; --q-link: #1f6fd1; --q-disabled: #6a737d;
+}
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--q-window); }
+
+/* ---------------------------------------------------------------- structure (not styleable from QSS) */
+#qt-root { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
+#qt-popups { position: fixed; inset: 0; pointer-events: none; z-index: 100000; }
+#qt-popups > * { pointer-events: auto; }
+.q { position: relative; box-sizing: border-box; display: flex; flex-direction: column; flex: 0 0 auto; }
+.qlay { box-sizing: border-box; display: flex; flex: 1 1 auto; }    /* minimum: the content's, as Qt's layouts */
+.q > .qlay { flex: 1 1 auto; }
+.qspacer { flex: 0 0 auto; }
+/* Qt puts a layout's spacing only between widgets: a spacer or stretch gets none of its own */
+.q-box.qrow > :is(.qspacer, .qempty):not(:first-child) { margin-left: calc(-1 * var(--qgap, 0px)); }
+.q-box.qrow > :is(.qspacer, .qempty):first-child:not(:last-child) { margin-right: calc(-1 * var(--qgap, 0px)); }
+.q-box:not(.qrow) > :is(.qspacer, .qempty):not(:first-child) { margin-top: calc(-1 * var(--qgap, 0px)); }
+.q-box:not(.qrow) > :is(.qspacer, .qempty):first-child:not(:last-child) { margin-bottom: calc(-1 * var(--qgap, 0px)); }
+.qfree { position: absolute !important; flex: none !important; }
+/* views that scroll or squeeze what they show have a small minimum in Qt, whatever their content */
+.qscroll, .qitemview, .qgl, .qtextedit, .qtabbar, .qtabs, .qsplit, .qsplit > .q, .q-stack, .qstatus { min-width: 0; min-height: 0; }
+.qlabelbox { min-width: 0; min-height: 0; overflow: hidden; }      /* Qt squeezes and clips a label with no room */
+.qscroll, .qitemview { contain: inline-size; }                 /* scrolls: adds no width to what holds it */
+.qsqz { min-height: 0; min-width: 0; }                         /* holds a scroll area: may shrink, see markSqueezable */
+.qmainwin { position: absolute; inset: 0; }
+.qpaint { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.q > :not(.qpaint) { z-index: 1; }
+.qpopupwin { position: fixed; min-width: max-content; }   /* near the page's edge it keeps its size (Qt moves it in) */
+.qwin { position: fixed; display: flex; flex-direction: column; box-sizing: border-box; min-width: 120px; }
+.qwinbody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.qwinbody > .q { flex: 1 1 auto; }
+.qbackdrop { position: fixed; inset: 0; }
+#qt-popups > .qmenuhost, .qmenuhost { position: fixed; inset: 0; pointer-events: none; z-index: 100002; }
+.qmenuhost > .qmenu { pointer-events: auto; position: fixed; }
+.qmenucatcher { position: fixed; inset: 0; z-index: 100001; }
+.qmenuhost.q, .qmenuhost { display: block; }
+/* the holder of a menu's levels is not the menu: a QMenu stylesheet styles the levels only */
+.qmenuhost { background: none !important; border: none !important; padding: 0 !important; margin: 0 !important;
+  box-shadow: none !important; border-radius: 0 !important; }
+
+.qlabelbox { flex-direction: row; align-items: center; }
+.qlabeltext { white-space: pre; min-width: 0; }
+.qlabeltext:empty::before { content: "\200b"; }          /* Qt: an empty label is still a line high */
+.qlabelbox.qwrap .qlabeltext { white-space: pre-wrap; overflow-wrap: anywhere; }
+.qlabelbox.qrich .qlabeltext { white-space: normal; display: block; }
+.qrich .qlabeltext > p, .qrich .qlabeltext > div { margin: 0 0 12px 0; }
+.qrich .qlabeltext > h1, .qrich .qlabeltext > h2, .qrich .qlabeltext > h3, .qrich .qlabeltext > h4 { margin: 0 0 12px 0; }
+.qrich .qlabeltext > h3 { font-size: 1.17em; }
+.qrich .qlabeltext > :last-child { margin-bottom: 0; }
+.qlabelbox.qrich:not(.qwrap) .qlabeltext { white-space: nowrap; }
+.qpix { flex: none; }
+
+.qbtn { flex-direction: row; align-items: center; justify-content: center; cursor: default; }
+.qbtn.qunder { flex-direction: column; }
+.qbtn .qicon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.qbtn .qtext { white-space: pre; }                                 /* Qt keeps double spaces in plain text */
+/* QToolButton::sizeHint: a space's width each side of the text, and the stylesheet style's 3 px more */
+.qtoolbtn > .qicon:not(:empty) { margin: 1.5px; }
+.qtoolbtn:not(.qunder) > .qtext:not(:empty) { margin-block: 1.5px; }
+.qtoolbtn.qunder > .qicon:not([style*="none"]):has(+ .qtext:not([style*="none"])) { margin-bottom: 0; }
+.qtoolbtn.qunder > .qtext { margin-bottom: 1.5px; }
+.qtoolbtn > .qtext:not(:empty) { margin-inline: calc(0.28em + 1.5px); }
+.qtoolbtn:not(.qunder) > .qicon:not([style*="none"]):has(+ .qtext:not([style*="none"])) { margin-right: 0; }
+.qtoolbtn:not(.qunder) > .qicon:not([style*="none"]) + .qtext { margin-left: 0.28em; }
+.qbtn .qmenubtn { display: none; }
+.qbtn.qsplitmenu .qmenubtn { display: flex; position: absolute; right: 0; top: 0; bottom: 0; align-items: center; justify-content: center; }
+
+.qcheckbox { flex-direction: row; align-items: center; cursor: default; }
+.qcheckbox .qind { flex: none; box-sizing: border-box; position: relative; }
+.qlineedit, .qspin, .qcombo { flex-direction: row; align-items: center; }
+.qin { font: inherit; color: inherit; background: transparent; border: none; outline: none; padding: 0; margin: 0; min-width: 0; flex: 1 1 auto; width: 100%; }
+.qlineedit > .qin { margin: 1px 2px; width: 7.85em; flex: 1 1 auto; }    /* QLineEdit's text margins; it prefers 17 'x' wide */
+.qcombo > .qcur { margin-block: 1px; }                            /* QComboBox: as tall as a QLineEdit */                           /* QLineEdit's own text margins, inside the padding */
+.qtextedit .qin { resize: none; height: 100%; box-sizing: border-box; }
+.qtextedit .qhtml { overflow: auto; flex: 1 1 auto; user-select: text; }
+.qeacts { display: flex; align-items: center; gap: 2px; }
+.qcombo .qcur { flex: 1 1 auto; display: flex; align-items: center; gap: 4px; white-space: pre; overflow: hidden; min-width: 0; }
+.qcombo .qdrop { flex: none; display: flex; align-items: center; justify-content: center; }
+.qcombo .qcur { display: grid; align-items: center; }
+.qcombo .qcurin { grid-area: 1 / 1; display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
+.qcombo .qsizer { grid-area: 1 / 1; display: grid; visibility: hidden; height: 0; overflow: hidden; }   /* sets the width only */
+.qcombo .qsizer > span { grid-area: 1 / 1; white-space: pre; }
+.qcompleter { position: fixed; z-index: 100005; overflow-y: auto; box-sizing: border-box; }
+.qcompleter .qitem { white-space: nowrap; cursor: default; }
+.qcombopopup { position: fixed; z-index: 100005; overflow-y: auto; box-sizing: border-box; }
+.qcombopopup .qitem { display: flex; align-items: center; gap: 6px; white-space: pre; }
+.qspin .qspinbtns { display: flex; flex-direction: column; align-self: stretch; flex: none; }
+.qspin .qspinbtns > span { flex: 1 1 0; display: flex; align-items: center; justify-content: center; }
+.qspin.nobuttons .qspinbtns { display: none; }
+.qslider { justify-content: center; }
+.qslider .qgroove { position: relative; }
+.qslider .qsubpage { position: absolute; left: 0; top: 0; bottom: 0; }
+.qslider .qhandle { position: absolute; top: 50%; transform: translateY(-50%); box-sizing: border-box; }
+.qprogress { position: relative; overflow: hidden; justify-content: center; }
+.qprogress .qchunk { position: absolute; left: 0; top: 0; bottom: 0; }
+.qprogress .qtext { position: relative; text-align: center; }
+.qscroll { overflow: auto; }
+.qscroll > .q { flex: 0 0 auto; }
+.qscroll.resizable > .q { min-width: 100%; min-height: 100%; width: 100%; flex: 1 0 auto; }
+.qitemview { overflow: hidden; }
+.qitemview .qhdrcanvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+.qitemview .qbody { position: absolute; inset: 0; overflow: auto; }
+.qitemview .qcanvas { position: sticky; left: 0; top: 0; display: block; }
+.qitemview .qsizer { position: absolute; left: 0; top: 0; pointer-events: none; min-width: 1px; min-height: 1px; }   /* an empty box would not scroll */
+.qitemview .qoverlay { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.qtabbar { flex-direction: row; }
+.qtabs { display: flex; flex-direction: row; min-width: 0; overflow: hidden; }
+.qtabbar.expanding .qtab { flex: 1 1 0; }
+.qtab { display: flex; align-items: center; gap: 6px; white-space: pre; cursor: default; position: relative; box-sizing: border-box; }
+.qtab .qtabtext { overflow: hidden; text-overflow: ellipsis; }
+.qtab .qtabbtn { display: inline-flex; }
+.qsplit { display: flex; }
+.qsplit > .qhandle { flex: none; z-index: 2; }
+.qsplit > .qhandle.horizontal { cursor: col-resize; }
+.qsplit > .qhandle.vertical { cursor: row-resize; }
+.qgroupbox .qgroupbody { display: flex; flex-direction: column; flex: 1 1 auto; position: relative; }
+.qgroupbox .qtitle { display: flex; align-items: center; gap: 6px; }
+.qgl { overflow: hidden; }
+.qgl .qglcanvas, .qgl .qglover { position: absolute; inset: 0; width: 100%; height: 100%; }
+.qgl .qglover { pointer-events: none; }
+.qgl:focus { outline: none; }
+.qmenu { position: fixed; display: flex; flex-direction: column; box-sizing: border-box; outline: none; }
+.qmenu .qitem { display: flex; align-items: center; white-space: pre; cursor: default; }
+.qmenu .qitem .qtext { flex: 1 1 auto; }
+.qmenu .qitem .qicon { display: inline-flex; flex: none; }
+.qmenu .qwidgetitem { display: block; padding: 0; }
+.qmenu .qwidgetitem > .q { display: flex !important; }
+.qtooltip { position: fixed; z-index: 100010; pointer-events: none; max-width: 420px; }
+.qstatus { flex-direction: row; }
+.qmenubar { flex-direction: row; align-items: stretch; }
+.qcolorpick { gap: 10px; }
+.qswatches { display: grid; grid-template-columns: repeat(8, 22px); gap: 4px; }
+.qswatch { width: 22px; height: 22px; border-radius: 3px; border: 1px solid rgba(0,0,0,.2); box-sizing: border-box; cursor: pointer; }
+.qcolorrow { display: flex; align-items: center; gap: 8px; }
+.qcolorpreview { width: 36px; height: 24px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); }
+.qhline { min-height: 3px; max-height: 3px; align-self: stretch; }           /* Qt: 3 px, the line in the middle */
+.qvline { min-width: 3px; max-width: 3px; align-self: stretch; }
+.qoverridecursor, .qoverridecursor * { cursor: var(--q-override-cursor) !important; }
+.q:focus { outline: none; }
+.qnobg:not(.qautofill):not(.qpopupwin) { background: none !important; }   /* Qt: no styled background on a bare QWidget subclass (a window is still painted) */
+.qrubber { border: 1px dashed var(--q-hl); background: rgba(31, 111, 209, .08); }
+.disabled .qicon canvas, .qbtn:disabled .qicon:not(.hasdisabled) canvas { opacity: .45; }
+
+/* ---------------------------------------------------------------- the defaults (Qt's Fusion look, roughly) */
+@layer base {
+  #qt-root, #qt-popups { font-family: "Segoe UI", Tahoma, "Meiryo UI", "MS UI Gothic", "Inter", "Helvetica Neue", "Noto Sans", Arial, sans-serif; font-size: 13px; color: var(--q-text); }
+  .qwin { background: var(--q-window); border: 1px solid #b9c0c8; border-radius: 6px; box-shadow: 0 10px 36px rgba(0, 0, 0, .28); overflow: hidden; }
+  .qwin.frameless { border: none; border-radius: 0; box-shadow: none; background: transparent; }
+  .qwin.frameless > .qwinbar { display: none; }
+  .qwinbar { display: flex; align-items: center; height: 32px; padding: 0 4px 0 12px; background: var(--q-light); border-bottom: 1px solid var(--q-mid); cursor: default; flex: none; }
+  .qwintitle { flex: 1 1 auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qwinclose { border: none; background: transparent; width: 32px; height: 26px; border-radius: 4px; font-size: 13px; color: var(--q-text); }
+  .qwinclose:hover { background: #e81123; color: white; }
+  .qwinbody { background: var(--q-window); }
+  .qpopupwin:not(.qtranslucent) { background: var(--q-window); }    /* a window is painted, as in Qt (unless translucent) */
+  .qbackdrop { background: rgba(0, 0, 0, .12); }
+  .qbtn { font: inherit; color: inherit; background: var(--q-btn); border: 1px solid #c3c8ce; border-radius: 3px; padding: 3px 10px; gap: 4px; }
+  .qbtn:hover { border-color: var(--q-hl); }
+  .qbtn.qpressed, .qbtn.checked { background: #dfe3e8; }
+  .qbtn:disabled, .qbtn.disabled { color: var(--q-disabled); }
+  .qtoolbtn { padding: 2px; }
+  .qtoolbtn.autoraise { border-color: transparent; background: transparent; }
+  .qtoolbtn.autoraise:hover { border-color: var(--q-mid); background: rgba(0,0,0,.04); }
+  .qbtn .qmenuind { display: none; }
+  .qbtn.hasmenu:not(.qsplitmenu) .qmenuind { display: inline-block; }
+  .qmenuind { width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 4px solid currentColor; margin-left: 3px; opacity: .7; }
+  .qmenubtn { width: 12px; }
+  .qmenuarrow { width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 4px solid currentColor; opacity: .7; }
+  .qarrow { display: inline-block; width: 0; height: 0; border: 4px solid transparent; }
+  .qarrow1 { border-bottom: 5px solid currentColor; border-top-width: 0; }
+  .qarrow2 { border-top: 5px solid currentColor; border-bottom-width: 0; }
+  .qarrow3 { border-right: 5px solid currentColor; border-left-width: 0; }
+  .qarrow4 { border-left: 5px solid currentColor; border-right-width: 0; }
+  .qcheckbox { gap: 6px; }
+  .qcheckbox .qind { width: 14px; height: 14px; border: 1px solid #a9b1bb; border-radius: 3px; background: var(--q-base); }
+  .qcheckbox.qradio .qind { border-radius: 50%; }
+  .qcheckbox.checked .qind { background: var(--q-hl); border-color: var(--q-hl); }
+  .qcheckbox.checked .qind::after { content: ""; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .qcheckbox.qradio.checked .qind::after { left: 3px; top: 3px; width: 6px; height: 6px; border: none; border-radius: 50%; background: white; transform: none; }
+  .qcheckbox.partial .qind::after { content: ""; position: absolute; left: 3px; top: 5px; width: 6px; height: 2px; background: var(--q-hl); }
+  .qcheckbox.disabled { color: var(--q-disabled); }
+  .qlineedit, .qspin, .qcombo, .qtextedit { background: var(--q-base); border: 1px solid #c3c8ce; border-radius: 3px; padding: 2px 4px; color: var(--q-itext); }
+  .qlineedit.noframe { border-color: transparent; background: transparent; }
+  .qlineedit:focus-within, .qspin:focus-within, .qcombo:focus-within, .qtextedit:focus-within { border-color: var(--q-hl); }
+  .qlineedit.readonly, .qspin.readonly { background: var(--q-window); }
+  .qin::placeholder, .qph { color: var(--q-place); }
+  .qclearbtn { font-size: 10px; color: var(--q-dark); padding: 0 3px; cursor: default; }
+  .qeact { cursor: default; }
+  .qcombo .qdrop { width: 16px; }
+  .qdroparrow { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--q-dark); }
+  .qcombopopup { background: var(--q-base); border: 1px solid var(--q-mid); box-shadow: 0 6px 18px rgba(0,0,0,.16); padding: 2px 0; }
+  .qcombopopup .qitem { padding: 4px 8px; }
+  .qcombopopup .qitem.selected { background: var(--q-hl); color: var(--q-hltext); }
+  .qcombopopup .qitem.disabled { color: var(--q-disabled); }
+  .qcompleter { background: var(--q-base); border: 1px solid var(--q-mid); box-shadow: 0 6px 18px rgba(0,0,0,.16); padding: 2px 0; }
+  .qcompleter .qitem { padding: 4px 8px; }
+  .qcompleter .qitem.selected { background: var(--q-hl); color: var(--q-hltext); }
+  .qcombopopup .qsep { height: 1px; background: var(--q-mid); margin: 3px 4px; }
+  .qspin .qspinbtns { width: 14px; margin-left: 2px; }
+  .qspin .qspinbtns > span:hover { background: rgba(0,0,0,.06); }
+  .qspin .qarrow { border-width: 3px; }
+  .qslider { min-height: 22px; }
+  .qslider.qticks1 { min-height: 27px; }
+  .qslider.qticks2 { min-height: 32px; }
+  .qslider .qgroove { height: 4px; background: var(--q-mid); border-radius: 2px; }
+  .qslider .qsubpage { background: var(--q-hl); border-radius: 2px; }
+  .qslider .qhandle { width: 14px; height: 14px; border-radius: 7px; background: var(--q-base); border: 1px solid var(--q-dark); }
+  .qprogress { border: 1px solid var(--q-mid); border-radius: 3px; background: var(--q-base); min-height: 18px; }
+  .qprogress .qchunk { background: var(--q-hl); }
+  .qprogress.busy .qchunk { width: 30%; animation: qbusy 1.2s linear infinite; }
+  @keyframes qbusy { from { left: -30%; } to { left: 100%; } }
+  .qitemview { background: var(--q-base); border: 1px solid #828790; }      /* the Windows frame colour */
+  .qtab { padding: 5px 12px; border: 1px solid transparent; border-bottom: none; }
+  .qtab.selected { background: var(--q-base); border-color: var(--q-mid); }
+  .qtab .qclose { font-size: 10px; padding: 1px 3px; border-radius: 3px; }
+  .qtab .qclose:hover { background: rgba(0,0,0,.1); }
+  .qsplit > .qhandle { background: var(--q-mid); }
+  .qgroupbox { border: 1px solid var(--q-mid); border-radius: 4px; margin-top: 8px; padding-top: 6px; }
+  .qgroupbox .qtitle { position: absolute; top: -9px; left: 8px; padding: 0 4px; background: var(--q-window); font-weight: 600; }
+  .qgroupbox .qtitle .qind { width: 13px; height: 13px; border: 1px solid #a9b1bb; border-radius: 3px; background: var(--q-base); }
+  .qgroupbox.checked .qtitle .qind { background: var(--q-hl); border-color: var(--q-hl); }
+  .qmenu { background: var(--q-base); border: 1px solid var(--q-mid); padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.18); border-radius: 4px; }
+  .qmenu .qitem { padding: 5px 22px 5px 8px; border-radius: 3px; position: relative; }
+  .qmenu .qitem.selected { background: #e3eefb; }
+  .qmenu .qitem.disabled { color: var(--q-disabled); }
+  .qmenu .qlead { display: none; flex: none; align-items: center; }
+  .qmenu.qm-checks .qlead { display: inline-flex; width: 18px; }
+  .qmenu.qm-icons .qlead { display: inline-flex; width: 24px; }
+  .qmenu .qind { width: 12px; flex: none; }
+  .qmenu .qitem.checked .qind::before { content: "\2713"; }
+  .qmenu .qitem.checked .qind.radio::before { content: "\25CF"; font-size: 9px; }
+  .qmenu .qshortcut { color: inherit; }
+  .qmenu .qshortcut:not(:empty) { margin-left: 9px; }
+  .qmenu .qsubarrow { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 0; }
+  .qmenu .qsubarrow:not(:empty) { border-left: 5px solid currentColor; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }   /* Qt's solid arrow */
+  .qmenu .qsep { height: 1px; background: var(--q-mid); margin: 4px 6px; }
+  .qmenu .qsection { padding: 4px 8px 2px; font-weight: 600; color: var(--q-dark); }
+  .qtooltip { background: var(--q-tipbase); color: var(--q-tiptext); padding: 4px 7px; border-radius: 3px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  .qmenubar { background: var(--q-light); border-bottom: 1px solid var(--q-mid); }
+  .qmbitem { padding: 4px 10px; }
+  .qmbitem:hover { background: #e3eefb; }
+  .qhline { background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat; }   /* the frame's foreground */
+  .qvline { background: linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat; }
+  .qboxframe { border: 1px solid var(--q-mid); }
+  .qhex { width: 80px; border: 1px solid var(--q-mid); border-radius: 3px; padding: 3px 5px; background: var(--q-base); }
+  a { color: var(--q-link); }
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-thumb { background: #c3c8ce; border-radius: 6px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
+
+/* the page's own start-up screen */
+#fs-loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  font: 14px "Segoe UI", Arial, sans-serif; color: #3b4250; background: #f5f6f8; z-index: 200000; }
+#fs-loading .bar { width: 280px; height: 4px; background: #d5d9de; border-radius: 2px; overflow: hidden; }
+#fs-loading .bar > div { height: 100%; width: 0; background: #1f6fd1; transition: width .3s; }
+#fs-loading .msg { color: #6a737d; font-size: 12px; min-height: 16px; }
+#fs-loading .err { color: #d93025; max-width: 560px; white-space: pre-wrap; font: 12px monospace; }
