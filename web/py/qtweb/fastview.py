@@ -12,11 +12,15 @@ labels and view cube, drawn a little more roughly on the way, are drawn properly
 """
 from __future__ import annotations
 
+import contextlib
 import time
+
+import numpy as np
 
 from . import bridge, glshim
 
 REST_MS = 180                 # the overlay is drawn properly this long after the view last moved
+LIST_HOVER_MS = 40
 CUBE_S = 0.04                 # the view cube turns at most this often while the view does: it takes longest to draw
 
 # where the page cuts a frame's ops: camera from 0 to 1, camera-dependent drawing from 2 to 3
@@ -75,6 +79,34 @@ _OVERLAY_ONLY = ("status_text", "last_click")
 
 def _mark(n):
     glshim._op("mark", n)
+
+
+_points = {}                  # a plane (its axes' bytes) -> {(u, v): the point in space}
+
+
+@contextlib.contextmanager
+def _remembered_points():
+    """While the scene is drawn: a sketch curve's points in space, worked out the first time it's drawn and then
+    remembered. (Only then: elsewhere a caller may change the array it's given.)"""
+    from freeshape.kernel import Plane
+    if sum(map(len, _points.values())) > 200_000:
+        _points.clear()
+    plain, here = Plane.to_world, {}
+
+    def to_world(self, u, v):
+        got = here.get(id(self))
+        if got is None:
+            key = b"".join(np.asarray(a, float).tobytes() for a in (self.origin, self.xdir, self.normal))
+            got = here[id(self)] = (self, _points.setdefault(key, {}))
+        p = got[1].get((u, v))
+        if p is None:
+            p = got[1][(u, v)] = plain(self, u, v)
+        return p
+    Plane.to_world = to_world
+    try:
+        yield
+    finally:
+        Plane.to_world = plain
 
 
 class _Enough(Exception):
@@ -151,6 +183,21 @@ def install():
         _mark(CAM_END)
     V._setup_camera = setup_camera
 
+    def draw_overlay(self, p):
+        """Which plane labels are behind a part is worked out again only when the camera or the parts have changed."""
+        c = self.cam
+        seen = (c.R.tobytes(), tuple(c.target), c.scale, c.w, c.h, c.perspective, id(self._batch), id(self.section),
+                tuple((id(pl), label, half) for _k, pl, label, half in self.planes))
+        if self._anim is None and self.__dict__.get("_labels_for") == seen:
+            with _With(self, {"_anim": True}):
+                plain_overlay(self, p)
+            return
+        plain_overlay(self, p)
+        # (while the view moves it only tests labels it hasn't met yet)
+        self._labels_for = seen if self._anim is None and not self._orbiting else None
+    plain_overlay = V._draw_overlay
+    V._draw_overlay = draw_overlay
+
     def draw_live(self, whole=False):
         """What has to be drawn again when the camera moves, over the rest of the scene. For a whole frame, the
         edited sketch's own lines too, which come after it."""
@@ -173,7 +220,8 @@ def install():
             return
         with _With(self, {"triads": [], "hide_origin": True}), \
                 _With(self.sketcher or _Nothing(), {"draw_gl": lambda vp: None}):
-            plain_scene(self)
+            with _remembered_points():
+                plain_scene(self)
         _mark(LIVE)
         draw_live(self, whole=True)
     V._draw_scene = draw_scene
@@ -249,6 +297,21 @@ def install():
                 moving[0] -= 1
 
     # ------------------------------------------------------------ hovering
+    from freeshape.ui.mainwindow import MainWindow
+    plain_listed = MainWindow._feature_hovered
+
+    def feature_hovered(self, fid):
+        """A feature under the mouse in the list lights up in the view once the mouse stays on it for a moment, so
+        moving down the list doesn't wait for the view to be drawn for every row on the way."""
+        t = self.__dict__.get("_listed_timer")
+        if t is None:
+            t = self._listed_timer = QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(lambda: plain_listed(self, self._listed))
+        self._listed = fid
+        t.start(LIST_HOVER_MS)
+    MainWindow._feature_hovered = feature_hovered
+
     plain_hover = V._do_hover
 
     def do_hover(self):

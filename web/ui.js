@@ -1878,7 +1878,16 @@ const UI = (() => {
     send(Object.assign({ t: "mouse", id: n.id, k, x, y, gx: e.clientX, gy: e.clientY, b: e.button, bs: e.buttons }, mods(e), extra || {}));
   }
 
-  function wantsFrom(el, k) {
+  /* Can the page itself scroll this widget the way the wheel turned? */
+  function scrollsBy(n, e) {
+    const b = n.kind === "itemview" ? n.body : n.kind === "scroll" || n.kind === "textedit" ? n.el : null;
+    if (!b) return false;
+    const across = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY), st = getComputedStyle(b);
+    return across ? b.scrollWidth > b.clientWidth && st.overflowX !== "hidden"
+      : b.scrollHeight > b.clientHeight && st.overflowY !== "hidden";
+  }
+
+  function wantsFrom(el, k, ev) {
     let e = el;
     while (e) {
       const n = e.__node;
@@ -1890,7 +1899,11 @@ const UI = (() => {
         if (k === "release" && (w.has("release") || w.has("press") || w.has("event"))) return n;
         if (k === "dbl" && (w.has("dbl") || w.has("press") || w.has("event"))) return n;
         if (k === "move" && (w.has("move") || w.has("event")) && n.props.track) return n;
-        if (k === "wheel" && (w.has("wheel") || w.has("event"))) return n;
+        if (k === "wheel") {
+          if (w.has("wheel")) return n;
+          if (scrollsBy(n, ev)) return null;                          // the browser scrolls it
+          if (w.has("event") && n.kind !== "itemview") return n;      // (a list asks for every event, but has no use for this one)
+        }
         if (k === "ctx" && (w.has("ctx") || w.has("event") || n.props.ctxpol === 3 || n.props.ctxpol === 2)) return n;
         if (NATIVE.has(n.kind) && k !== "move" && k !== "ctx") return null;
         if (n.frame || n === mainWindow || n.props.win) return null;
@@ -1933,7 +1946,7 @@ const UI = (() => {
     }, true);
     document.addEventListener("wheel", (e) => {
       if (openMenu) return;
-      const n = wantsFrom(e.target, "wheel");
+      const n = wantsFrom(e.target, "wheel", e);
       if (!n) return;
       e.preventDefault();
       const touchpad = e.deltaMode === 0 && Math.abs(e.deltaY) < 50 && !Number.isInteger(e.deltaY * 1);

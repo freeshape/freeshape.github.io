@@ -220,6 +220,18 @@ def _on_screen(ev):
 
 def _on_mouse(ev):
     w = _w(ev)
+    if ev["k"] in ("move", "leave") and not ev.get("bs") and hasattr(w, "_hovering"):
+        w._hovering = True
+        try:
+            _mouse(ev)
+        finally:
+            w._hovering = False
+    else:
+        _mouse(ev)
+
+
+def _mouse(ev):
+    w = _w(ev)
     _mods[0] = _mods_of(ev)
     _buttons[0] = _buttons_of(ev.get("bs", 0))
     if ev.get("gx") is not None:

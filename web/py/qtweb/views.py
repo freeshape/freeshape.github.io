@@ -878,6 +878,9 @@ class QAbstractItemView(QAbstractScrollArea):
         self._editor = None
         self._editor_item = None
         self._item_widgets = {}           # id(item) -> (item, widget)
+        self._row_ops = {}                # id(item) -> (what it depends on, y, its painting): rows that haven't changed
+        self._hovering = False            # the mouse is only passing over (dispatch.py): just the rows it left and entered change
+        self._painted_hover = None
         self._alt_rows = False
         self._spacing = 0
         self._elide = int(Qt.ElideRight)
@@ -996,8 +999,20 @@ class QAbstractItemView(QAbstractScrollArea):
         if old != (w, h):
             self._relayout_soon()             # rows as wide as the view, and the widgets set on rows, follow (Qt)
 
+    def update(self, *a):
+        if not (self._hovering and self._hover_is_local()):
+            self._row_ops.clear()
+        super().update(*a)
+
+    def _hover_is_local(self):
+        """Do this view's rows look different only where the mouse is? (Qt's own do, and those with FreeShape's eye;
+        others may keep track of the mouse in their own way.)"""
+        return hasattr(self, "_eye_hover_row") or (
+            not self._col_delegates and type(self._delegate) in (type(None), QStyledItemDelegate))
+
     def _relayout_soon(self):
         self._rows_cache = None
+        self._row_ops.clear()
         bridge.layout_changed(self)
         self.update()
 
@@ -1191,7 +1206,7 @@ class QAbstractItemView(QAbstractScrollArea):
         super()._scrolled(x, y, mx, my, pw, ph)
         if [int(x), int(y)] != self._scroll:
             self._scroll = [int(x), int(y)]
-            self.update()
+            super().update()                      # the same rows, further up or down
         client = (int(pw), int(ph))
         if pw > 0 and client != getattr(self, "_client", None):
             self._client = client                  # the page's inner area: Qt's viewport (no frame, no scroll bars)
@@ -1298,9 +1313,29 @@ class QAbstractItemView(QAbstractScrollArea):
             y = r["y"] - sy
             if y + r["h"] < 0 or y > vh:
                 continue
-            self._paint_row(p, r, i, y, sx)
+            self._paint_row_or_reuse(p, r, i, y, sx, vw)
+        self._painted_hover = self._hover
         self._paint_drop_indicator(p)
         p.end()
+
+    def _paint_row_or_reuse(self, p, r, i, y, sx, vw):
+        """A row as it was painted last time, moved to where it is now; painted afresh if it may look different."""
+        item = r["item"]
+        key = (i, r.get("x", 0), r.get("rw"), r["h"], sx, vw)
+        kept = self._row_ops.get(id(item))
+        if kept is not None and kept[0] == key and item is not self._hover and item is not self._painted_hover:
+            if kept[1] == y:
+                p.ops.extend(kept[2])
+            else:
+                p.ops += [["save"], ["tr", 0, y - kept[1]], *kept[2], ["restore"]]
+            return
+        start = len(p.ops)
+        self._paint_row(p, r, i, y, sx)
+        ops = p.ops[start:]
+        if any(o[0] == "reset" or (o[0] == "tf" and not o[1]) for o in ops):
+            self._row_ops.pop(id(item), None)                 # placed absolutely: it can't be moved
+        else:
+            self._row_ops[id(item)] = (key, y, ops)
 
     # ---- dragging rows within the view (InternalMove / DragDrop), as Qt's item views do
     def _dnd_on(self):
