@@ -32,6 +32,13 @@ The page counts visits with [GoatCounter](https://www.goatcounter.com): no cooki
 same account as Wirely's site, with the site's name in front of each page so the two don't mix. Visits from this
 computer (localhost) aren't counted.
 
+## Bring it up to date with FreeShape
+
+Commit and push FreeShape, then double-click `Update website.bat` in this repository's top folder (with the FreeShape
+folder next to it). It merges FreeShape's changes in, builds the site, opens every feature dialog on the stand-in, and
+asks before publishing. If something is wrong, or you say no, the merge is undone. This repository's `README.md` and
+`.github` are always kept as they are here. Change the program itself (`freeshape/`) only in FreeShape.
+
 ## How it works
 
 FreeShape is a Qt program. A browser has no Qt, so `web/py/` stands in for it:
