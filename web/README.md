@@ -51,6 +51,8 @@ FreeShape is a Qt program. A browser has no Qt, so `web/py/` stands in for it:
 * What FreeShape paints itself — icons, the view cube, the feature list's rows, custom widgets — is recorded by the
   stand-in QPainter and replayed on canvases (`paint.js`), so it looks the same.
 * The 3D view's OpenGL calls are recorded (`qtweb/glshim.py`) and replayed on WebGL2 (`viewer.js`).
+* While the view only turns, moves or zooms, just the camera and the 2D overlay are sent, and the page draws the scene
+  it already has (`qtweb/fastview.py`, `glcam` in `ui.js`).
 * Drawings exported as PDF are written by `qtweb/pdf.py`; files are kept in the browser (IndexedDB) by `main.js`.
 
 ## Checking the stand-in without a browser

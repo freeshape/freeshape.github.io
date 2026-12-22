@@ -275,6 +275,8 @@ def main():
     i18n.install(app)
     t = time.time()
     from freeshape.ui.mainwindow import MainWindow
+    from qtweb import fastview
+    fastview.install()                             # as boot.py does in the browser
     print(f"imported in {time.time() - t:.1f}s")
     t = time.time()
     w = MainWindow(open_path)

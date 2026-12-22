@@ -229,6 +229,15 @@ def glEnd():
     _op("color", *R.color)
 
 
+def polyline(pts, closed=False):
+    """A line through the points, in the colour set: glBegin(GL_LINE_STRIP or _LOOP) … glEnd in one go."""
+    a = np.empty((len(pts), 10), np.float32)
+    a[:, :3] = pts
+    a[:, 3:7] = R.color
+    a[:, 7:] = R.normal
+    _op("imm", _CONST["GL_LINE_LOOP" if closed else "GL_LINE_STRIP"], a)
+
+
 # ---------------------------------------------------------------- buffers and client arrays
 def glGenBuffers(n):
     ids = list(range(R._next_buf, R._next_buf + int(n)))

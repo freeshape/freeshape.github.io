@@ -158,6 +158,11 @@ def send_command(name, args=None):
     _ops.append(["cmd", name, args])
 
 
+def add_op(op):
+    """Something for the page that is new each time (a picture of the view), so not compared with the last one."""
+    _ops.append(op)
+
+
 def add_array(arr):
     """A binary array (numpy) sent with this batch; ops refer to it as {"@": index}."""
     _arrays.append(arr)

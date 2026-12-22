@@ -110,6 +110,21 @@ const M4 = {
     for (let i = 0; i < 16; i++) inv[i] *= det; return inv; },
 };
 
+const LINE_MODES = new Set([C.LINES, C.LINE_STRIP, C.LINE_LOOP]);
+/* glBegin/glEnd data (n x (xyz rgba nxnynz)) as line segments: n x (p0 xyz, p1 xyz, rgba) */
+function lineSegments(mode, d) {
+  const n = d.length / 10, step = mode === C.LINES ? 2 : 1, last = mode === C.LINE_LOOP ? n : n - 1;
+  const out = new Float32Array(Math.max(0, Math.ceil(last / step)) * 10);
+  let w = 0;
+  for (let i = 0; i < last; i += step) {
+    const a = i * 10, b = ((i + 1) % n) * 10;
+    for (let k = 0; k < 3; k++) { out[w + k] = d[a + k]; out[w + 3 + k] = d[b + k]; }
+    for (let k = 0; k < 4; k++) out[w + 6 + k] = d[a + 3 + k];
+    w += 10;
+  }
+  return out;
+}
+
 class GLPlayer {
   constructor(canvas) {
     const gl = this.gl = canvas.getContext("webgl2", { antialias: true, alpha: false, preserveDrawingBuffer: false });
@@ -119,6 +134,8 @@ class GLPlayer {
     this.buffers = new Map();                      // FreeShape buffer id -> WebGLBuffer
     this.scratch = gl.createBuffer();               // immediate-mode data
     this.scratchIdx = gl.createBuffer();
+    this.keep = new Map();                          // array -> WebGLBuffer, while the same scene is drawn again
+    this.keeping = false; this.again = false;
     this.corners = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.corners);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1]), gl.STATIC_DRAW);
@@ -153,6 +170,47 @@ class GLPlayer {
     }
   }
   deleteBuffers(ids) { for (const id of ids) { const b = this.buffers.get(id); if (b) { this.gl.deleteBuffer(b); this.buffers.delete(id); } } }
+
+  /* A whole frame's ops made ready to be drawn again and again while only the camera moves: each array in place of
+     its number, and neighbouring glBegin/glEnd lines of the same width and dashes joined into one draw. */
+  prepare(ops, arrays) {
+    const out = [], stip = { on: false, v: [1, 0xFFFF] };
+    let width = 1, open = null;
+    for (const op of ops) {
+      const o = op.map((v) => (v && v["@"] !== undefined ? arrays[v["@"]] : v));
+      const k = o[0];
+      if (k === "imm" && LINE_MODES.has(o[1])) {
+        const key = `${width}|${stip.on ? stip.v : ""}`;
+        if (!open || open.key !== key) { open = { key, parts: [], n: 0 }; out.push(["segs", open]); }
+        const s = lineSegments(o[1], o[2]);
+        open.parts.push(s); open.n += s.length;
+        continue;
+      }
+      if (k === "lineWidth") width = o[1];
+      else if (k === "stipple") stip.v = [o[1], o[2]];
+      else if (k === "en" && o[1] === C.LINE_STIPPLE) stip.on = !!o[2];
+      else if (k !== "color" && k !== "pointSize") open = null;      // (these three don't touch lines already begun)
+      out.push(o);
+    }
+    for (const o of out) {
+      if (o[0] !== "segs") continue;
+      const b = o[1];
+      b.data = new Float32Array(b.n);
+      let at = 0;
+      for (const p of b.parts) { b.data.set(p, at); at += p.length; }
+      b.parts = null;
+    }
+    return out;
+  }
+  /* Arrays drawn from more than once are kept on the graphics card until the next whole frame. */
+  _kept(data, target) {
+    let b = this.keep.get(data);
+    if (!b) {
+      b = this.gl.createBuffer(); this.keep.set(data, b);
+      this.gl.bindBuffer(target, b); this.gl.bufferData(target, data, this.gl.STATIC_DRAW);
+    } else this.gl.bindBuffer(target, b);
+  }
+  dropKept() { for (const b of this.keep.values()) this.gl.deleteBuffer(b); this.keep.clear(); }
 
   play(ops, arrays) {
     const gl = this.gl;
@@ -200,6 +258,8 @@ class GLPlayer {
         case "frustum": this._setM(M4.mul(this._m(), M4.frustum(...a))); break;
         case "translate": this._setM(M4.mul(this._m(), M4.translate(...a))); break;
         case "color": S.color = a; break;
+        case "mark": this.keeping = this.again && (a[0] & 1) === 1; break;   // after 1 and 3: what stays the same
+        case "segs": this._segments(a[0].data); break;
         case "imm": this._imm(a[0], arr(a[1])); break;
         case "bindBuffer": S.bound[a[0]] = a[1]; break;
         case "client": { const n = { [C.VERTEX_ARRAY]: "v", [C.NORMAL_ARRAY]: "n", [C.COLOR_ARRAY]: "c" }[a[0]];
@@ -220,7 +280,10 @@ class GLPlayer {
   _bindAttr(loc, ptr, size, stride, extraOff = 0, divisor = 0) {
     const gl = this.gl;
     if (loc === undefined || loc < 0) return;
-    if (ptr.data) {                       // a plain array: each attribute needs a scratch buffer of its own
+    if (ptr.data && this.keeping) {
+      this._kept(ptr.data, gl.ARRAY_BUFFER);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, extraOff);
+    } else if (ptr.data) {                // a plain array: each attribute needs a scratch buffer of its own
       this.attrScratch = this.attrScratch || {};
       const sb = this.attrScratch[loc] || (this.attrScratch[loc] = gl.createBuffer());
       gl.bindBuffer(gl.ARRAY_BUFFER, sb); gl.bufferData(gl.ARRAY_BUFFER, ptr.data, gl.STREAM_DRAW);
@@ -265,17 +328,7 @@ class GLPlayer {
   _imm(mode, d) {
     const gl = this.gl, n = d.length / 10;
     this._resetAttribs();
-    if (mode === C.LINES || mode === C.LINE_STRIP || mode === C.LINE_LOOP) {
-      const segs = [];
-      const step = mode === C.LINES ? 2 : 1;
-      const last = mode === C.LINES ? n - 1 : mode === C.LINE_LOOP ? n : n - 1;
-      for (let i = 0; i < last; i += step) {
-        const j = (i + 1) % n, a = i * 10, b = j * 10;
-        segs.push(d[a], d[a + 1], d[a + 2], d[b], d[b + 1], d[b + 2], d[a + 3], d[a + 4], d[a + 5], d[a + 6]);
-      }
-      this._segments(new Float32Array(segs));
-      return;
-    }
+    if (LINE_MODES.has(mode)) { this._segments(lineSegments(mode, d)); return; }
     const P = mode === C.POINTS ? this._useTri(true) : this._useTri(false);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.scratch); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STREAM_DRAW);
     gl.vertexAttribPointer(P.a.aPos, 3, gl.FLOAT, false, 40, 0); gl.enableVertexAttribArray(P.a.aPos);
@@ -287,7 +340,8 @@ class GLPlayer {
   _segments(f) {
     const gl = this.gl, P = this._useLine(), n = f.length / 10;
     if (!n) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.scratch); gl.bufferData(gl.ARRAY_BUFFER, f, gl.STREAM_DRAW);
+    if (this.keeping) this._kept(f, gl.ARRAY_BUFFER);
+    else { gl.bindBuffer(gl.ARRAY_BUFFER, this.scratch); gl.bufferData(gl.ARRAY_BUFFER, f, gl.STREAM_DRAW); }
     for (const [name, size, off] of [["aP0", 3, 0], ["aP1", 3, 12], ["aColor", 4, 24]]) {
       gl.vertexAttribPointer(P.a[name], size, gl.FLOAT, false, 40, off);
       gl.enableVertexAttribArray(P.a[name]); gl.vertexAttribDivisor(P.a[name], 1);
@@ -327,7 +381,8 @@ class GLPlayer {
     this._bindAttr(P.a.aPos, v, 3, 0);
     if (S.client.has("n") && S.ptr.n) this._bindAttr(P.a.aNormal, S.ptr.n, 3, 0); else this._off(P.a.aNormal, 0, 0, 1, 0);
     if (S.client.has("c") && S.ptr.c) this._bindAttr(P.a.aColor, S.ptr.c, S.ptr.c.size, 0); else this._off(P.a.aColor, ...S.color);
-    if (data) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.scratchIdx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STREAM_DRAW); offset = 0; }
+    if (data && this.keeping) { this._kept(data, gl.ELEMENT_ARRAY_BUFFER); offset = 0; }
+    else if (data) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.scratchIdx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data, gl.STREAM_DRAW); offset = 0; }
     else gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.buffers.get(S.bound[C.ELEMENT_ARRAY_BUFFER]) || null);
     gl.drawElements(mode, count, gl.UNSIGNED_INT, offset);
     this._resetAttribs();

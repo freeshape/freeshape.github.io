@@ -125,6 +125,8 @@ def run(cfg):
     sys.argv = ["freeshape"]
     t = time.time()
     from freeshape.__main__ import main
+    from . import fastview
+    fastview.install()                  # turning and zooming the view: only the camera is sent
     _note_shown()
     _timed("FreeShape's code loaded", t)
     try:

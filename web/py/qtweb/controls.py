@@ -3009,9 +3009,8 @@ class QOpenGLWidget(QWidget):
             self.initializeGL()
             self.resizeGL(w, h)
         self.paintGL()
-        overlay = getattr(self, "_overlay_ops", None)
         frame = glshim.end_frame()
-        bridge.set_prop(self._nid, "glframe", frame)
+        bridge.add_op(["set", self._nid, "glframe", frame])
         self.frameSwapped.emit()
 
     def _paint_ops(self):

@@ -1546,6 +1546,27 @@ const UI = (() => {
     n.el.append(n.glCanvas, n.ovCanvas);
     n.el.tabIndex = -1;
   };
+  function drawCamNow(n) {
+    n.camDrawn = true;
+    soon(() => { n.camDrawn = false; if (n.camFrame) drawCamNow(n); });
+    drawCamFrame(n);
+  }
+  function drawCamFrame(n) {
+    if (!n.camFrame || !n.player || !n.lastFrame) return;       // a whole frame has come since
+    const { f, arrays } = n.camFrame;
+    n.camFrame = null;
+    if (!n.scene) {
+      const ops = n.player.prepare(n.lastFrame.ops, n.lastFrame.arrays);
+      const at = [0, 1, 2, 3].map((m) => ops.findIndex((o) => o[0] === "mark" && o[1] === m));
+      n.scene = { before: ops.slice(0, at[0]), scene: ops.slice(at[1] + 1, at[2]), after: ops.slice(at[3] + 1) };
+    }
+    const S = n.scene, live = f.live.map((op) => op.map((v) => (v && v["@"] !== undefined ? arrays[v["@"]] : v)));
+    n.lastFrame = { ops: [].concat(S.before, [["mark", 0]], f.cam, [["mark", 1]], S.scene, [["mark", 2]], live, [["mark", 3]], S.after), arrays: [] };
+    n.player.again = true;
+    try { n.player.play(n.lastFrame.ops, []); } finally { n.player.again = n.player.keeping = false; }
+    const r = n.el.getBoundingClientRect();
+    paintCanvas(n.ovCanvas, f.overlay || [], Math.max(1, r.width), Math.max(1, r.height));
+  }
   KPROPS.gl = {
     glframe(n, f, arrays) {
       if (!n.player) {
@@ -1559,9 +1580,19 @@ const UI = (() => {
       const arr = (ref) => arrays[ref["@"]];
       n.player.deleteBuffers(f.dels || []);
       n.player.uploadBuffers(f.bufs || [], arrays);
+      n.player.dropKept();
       n.player.play(f.ops || [], arrays);
       n.lastFrame = { ops: f.ops || [], arrays };
+      n.scene = n.camFrame = null;
       paintCanvas(n.ovCanvas, f.overlay || [], Math.max(1, r.width), Math.max(1, r.height));
+    },
+    // only the camera has moved (py/qtweb/fastview.py): the last whole frame's scene again, seen from there.
+    // Drawn at once, but only once for each time the screen refreshes: then the newest camera waits for the next one,
+    // so a slow graphics card never falls behind
+    glcam(n, f, arrays) {
+      if (!n.player || !n.lastFrame) return;
+      n.camFrame = { f, arrays };
+      if (!n.camDrawn) drawCamNow(n);
     },
     // a picture of the view (thumbnails, Save image): drawn at the size asked, read back, and the view put back
     // as it was before the screen refreshes, so nothing flickers
