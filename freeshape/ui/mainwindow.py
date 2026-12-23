@@ -3308,6 +3308,13 @@ class MainWindow(QMainWindow):
         for f in doc.features[:doc.active_count()]:
             if f.get("suppressed") or f["type"] in ("sketch", "plane", "variable", "measure_value"):
                 continue
+            hist = doc.state.history.get(f["id"])
+            if hist is not None:                         # skip features that left the picked part alone
+                base = str(pid).split(".")[0]
+                a = hist[1].parts.get(pid) or hist[1].parts.get(base)
+                b = hist[0].parts.get(pid) or hist[0].parts.get(base)
+                if a is None or (b is not None and a.shape.IsSame(b.shape)):
+                    continue
             try:
                 faces, _p = self._feature_geometry(f["id"])
             except Exception:
@@ -3360,8 +3367,9 @@ class MainWindow(QMainWindow):
                 cs = plane_corners(doc.plane_rect(("plane", fid), h))
                 polys.append(np.array([pl.to_world(u, v) for u, v in cs + cs[:1]]))
         elif f["type"] not in ("variable", "measure_value"):
-            before = doc.state_before(idx)
-            after = doc.state_before(idx + 1)
+            # the model state already holds every feature's before/after pair: no replay needed
+            hist = doc.state.history.get(fid)
+            before, after = hist if hist is not None else (doc.state_before(idx), doc.state_before(idx + 1))
             new = F.feature_new_faces(before, after)
             faces = F.map_faces_to(after, new, doc.state) if idx + 1 < doc.active_count() else new
             faces = {pid: fis for pid, fis in faces.items() if pid not in doc.hidden_parts}
@@ -3981,6 +3989,10 @@ class MainWindow(QMainWindow):
         from .. import measure_value as MV
         from .dialogs import pick_to_item
         want = {"vertex", "edge", "face", "part", "region", "sketch_line"}
+        # ask first whether the picks make one measurement at all (a sketch point picks as a vertex): a box round a
+        # whole part picks its vertices, edges and faces, and a reference for each of them took seconds
+        if MV.picks_measure("vertex" if pk.kind == "sketch_point" else pk.kind for pk in sel) is None:
+            return None
         items = []
         try:
             for pk in sel:
@@ -3993,7 +4005,9 @@ class MainWindow(QMainWindow):
             return None
         return (h[0], h[1]) if h else None
 
-    def _sub(self, pk):
+    def _sub(self, pk, lists=None):
+        """The shape a pick stands for. `lists`, a dict kept across the calls for one selection, holds each part's
+        faces, edges and vertex points, so a box of hundreds of picks lists them once per part, not once per pick."""
         if pk.kind in ("sketch_point", "sketch_line"):
             for fid, sr, _ in self.viewport.sketches:
                 if fid != pk.key[0]:
@@ -4012,21 +4026,29 @@ class MainWindow(QMainWindow):
         shape = self.viewport.part_shapes.get(pk.key[0])
         if shape is None:
             return None
+
+        def listed(make):
+            if lists is None:
+                return make(shape)
+            key = (pk.key[0], pk.kind)
+            if key not in lists:
+                lists[key] = make(shape)
+            return lists[key]
         if pk.kind == "vertex":
             from ..measure_value import _vertex
-            pts = K.vertex_points(shape)
+            pts = listed(K.vertex_points)
             return _vertex(pts[pk.key[1]]) if pk.key[1] < len(pts) else None
         if pk.kind == "face":
-            return K.faces(shape)[pk.key[1]]
+            return listed(K.faces)[pk.key[1]]
         if pk.kind == "edge":
-            return K.edges(shape)[pk.key[1]]
+            return listed(K.edges)[pk.key[1]]
         if pk.kind == "part":
             return shape
         return None
 
     def _measure_text(self, sel):
         from .. import measure as MEAS
-        items, names = [], []
+        items, names, lists = [], [], {}
         for pk in sel:
             if pk.kind in ("sketch_point", "sketch_line"):
                 shp = self._sub(pk)
@@ -4035,7 +4057,7 @@ class MainWindow(QMainWindow):
                     items.append(("vertex" if shp.ShapeType() == TopAbs_VERTEX else "edge", shp))
                     names.append(None)
             elif pk.kind in ("face", "edge", "part", "vertex"):
-                items.append((pk.kind, self._sub(pk)))
+                items.append((pk.kind, self._sub(pk, lists)))
                 p = self.doc.state.parts.get(pk.key[0])
                 if self.is_asm and pk.kind == "part":
                     inst = self.doc.instance(pk.key[0])
